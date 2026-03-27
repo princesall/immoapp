@@ -1,8 +1,11 @@
-import React, { useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Animated, Dimensions } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  View, Text, StyleSheet, TouchableOpacity, Animated, Dimensions,
+  TextInput, KeyboardAvoidingView, Platform, ScrollView, Alert, ActivityIndicator,
+} from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Shield, Building2, User } from 'lucide-react-native';
+import { Shield, Building2, User, Eye, EyeOff, ArrowLeft, Phone, Lock } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Colors from '@/constants/colors';
 import { useAuth } from '@/context/AuthContext';
@@ -10,56 +13,362 @@ import { UserRole } from '@/types';
 
 const { width } = Dimensions.get('window');
 
-const roles: { role: UserRole; label: string; desc: string; icon: typeof Shield; color: string }[] = [
-  { role: 'admin', label: 'Administration', desc: 'Gérer les agences et superviser la plateforme', icon: Shield, color: '#6366F1' },
-  { role: 'agency', label: 'Agence', desc: 'Publier et gérer vos biens immobiliers', icon: Building2, color: Colors.accent },
-  { role: 'client', label: 'Client', desc: 'Rechercher et louer ou acheter un bien', icon: User, color: '#10B981' },
-];
+type ScreenMode = 'select' | 'admin-login' | 'agency-login' | 'client-login';
 
 export default function LoginScreen() {
-  const { user, login, isLoading } = useAuth();
+  const { user, isLoading, loginAdmin, loginAgency, loginClient } = useAuth();
   const router = useRouter();
   const fadeAnim = useRef(new Animated.Value(0)).current;
-  const slideAnims = useRef(roles.map(() => new Animated.Value(40))).current;
+  const slideAnim = useRef(new Animated.Value(30)).current;
+
+  const [mode, setMode] = useState<ScreenMode>('select');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [phone, setPhone] = useState('');
+  const [showPwd, setShowPwd] = useState(false);
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (!isLoading && user) {
-      router.replace(`/${user.role}/dashboard` as any);
+      if (user.role === 'client') {
+        router.replace('/client/explore' as any);
+      } else {
+        router.replace(`/${user.role}/dashboard` as any);
+      }
     }
   }, [user, isLoading]);
 
   useEffect(() => {
-    Animated.timing(fadeAnim, {
-      toValue: 1,
-      duration: 600,
-      useNativeDriver: true,
-    }).start();
-    slideAnims.forEach((anim, i) => {
-      Animated.timing(anim, {
-        toValue: 0,
-        duration: 500,
-        delay: 200 + i * 120,
-        useNativeDriver: true,
-      }).start();
-    });
+    Animated.parallel([
+      Animated.timing(fadeAnim, { toValue: 1, duration: 600, useNativeDriver: true }),
+      Animated.timing(slideAnim, { toValue: 0, duration: 500, useNativeDriver: true }),
+    ]).start();
   }, []);
 
-  const handleLogin = async (role: UserRole) => {
-    await login(role);
-    if (role === 'client') {
+  useEffect(() => {
+    slideAnim.setValue(20);
+    Animated.timing(slideAnim, { toValue: 0, duration: 300, useNativeDriver: true }).start();
+  }, [mode]);
+
+  const resetForm = () => {
+    setUsername('');
+    setPassword('');
+    setPhone('');
+    setShowPwd(false);
+  };
+
+  const goBack = () => {
+    resetForm();
+    setMode('select');
+  };
+
+  const handleAdminLogin = async () => {
+    if (!username.trim() || !password.trim()) {
+      Alert.alert('Erreur', 'Veuillez remplir tous les champs.');
+      return;
+    }
+    setLoading(true);
+    const result = await loginAdmin(username.trim(), password.trim());
+    setLoading(false);
+    if (result.success) {
+      router.replace('/admin/dashboard' as any);
+    } else {
+      Alert.alert('Erreur', result.error ?? 'Connexion echouee.');
+    }
+  };
+
+  const handleAgencyLogin = async () => {
+    if (!username.trim() || !password.trim()) {
+      Alert.alert('Erreur', 'Veuillez remplir tous les champs.');
+      return;
+    }
+    setLoading(true);
+    const result = await loginAgency(username.trim(), password.trim());
+    setLoading(false);
+    if (result.success) {
+      router.replace('/agency/dashboard' as any);
+    } else {
+      Alert.alert('Erreur', result.error ?? 'Connexion echouee.');
+    }
+  };
+
+  const handleClientLogin = async () => {
+    if (!phone.trim() || !password.trim()) {
+      Alert.alert('Erreur', 'Veuillez remplir tous les champs.');
+      return;
+    }
+    setLoading(true);
+    const result = await loginClient(phone.trim(), password.trim());
+    setLoading(false);
+    if (result.success) {
       router.replace('/client/explore' as any);
     } else {
-      router.replace(`/${role}/dashboard` as any);
+      Alert.alert('Erreur', result.error ?? 'Connexion echouee.');
     }
   };
 
   if (isLoading) {
     return (
       <View style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color={Colors.accent} />
         <Text style={styles.loadingText}>Chargement...</Text>
       </View>
     );
   }
+
+  const renderSelectMode = () => (
+    <Animated.View style={{ opacity: fadeAnim, transform: [{ translateY: slideAnim }] }}>
+      <Text style={styles.selectLabel}>Se connecter en tant que</Text>
+
+      <TouchableOpacity
+        style={styles.roleCard}
+        onPress={() => { resetForm(); setMode('admin-login'); }}
+        activeOpacity={0.85}
+        testID="login-admin"
+      >
+        <View style={[styles.roleIconContainer, { backgroundColor: '#6366F118' }]}>
+          <Shield size={24} color="#6366F1" />
+        </View>
+        <View style={styles.roleInfo}>
+          <Text style={styles.roleLabel}>Administration</Text>
+          <Text style={styles.roleDesc}>Gerer les agences et la plateforme</Text>
+        </View>
+        <View style={[styles.roleArrow, { backgroundColor: '#6366F1' }]}>
+          <Text style={styles.arrowText}>→</Text>
+        </View>
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        style={styles.roleCard}
+        onPress={() => { resetForm(); setMode('agency-login'); }}
+        activeOpacity={0.85}
+        testID="login-agency"
+      >
+        <View style={[styles.roleIconContainer, { backgroundColor: Colors.accent + '18' }]}>
+          <Building2 size={24} color={Colors.accent} />
+        </View>
+        <View style={styles.roleInfo}>
+          <Text style={styles.roleLabel}>Agence</Text>
+          <Text style={styles.roleDesc}>Publier et gerer vos biens</Text>
+        </View>
+        <View style={[styles.roleArrow, { backgroundColor: Colors.accent }]}>
+          <Text style={styles.arrowText}>→</Text>
+        </View>
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        style={styles.roleCard}
+        onPress={() => { resetForm(); setMode('client-login'); }}
+        activeOpacity={0.85}
+        testID="login-client"
+      >
+        <View style={[styles.roleIconContainer, { backgroundColor: '#10B98118' }]}>
+          <User size={24} color="#10B981" />
+        </View>
+        <View style={styles.roleInfo}>
+          <Text style={styles.roleLabel}>Client</Text>
+          <Text style={styles.roleDesc}>Rechercher et acheter ou louer</Text>
+        </View>
+        <View style={[styles.roleArrow, { backgroundColor: '#10B981' }]}>
+          <Text style={styles.arrowText}>→</Text>
+        </View>
+      </TouchableOpacity>
+    </Animated.View>
+  );
+
+  const renderAdminLogin = () => (
+    <Animated.View style={[styles.formContainer, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
+      <TouchableOpacity style={styles.backBtn} onPress={goBack}>
+        <ArrowLeft size={20} color="rgba(255,255,255,0.7)" />
+        <Text style={styles.backText}>Retour</Text>
+      </TouchableOpacity>
+
+      <View style={styles.formHeader}>
+        <View style={[styles.formIconWrap, { backgroundColor: '#6366F125' }]}>
+          <Shield size={28} color="#6366F1" />
+        </View>
+        <Text style={styles.formTitle}>Administration</Text>
+        <Text style={styles.formSubtitle}>Connectez-vous avec vos identifiants</Text>
+      </View>
+
+      <Text style={styles.inputLabel}>Identifiant</Text>
+      <View style={styles.inputRow}>
+        <User size={18} color="rgba(255,255,255,0.4)" />
+        <TextInput
+          style={styles.textInput}
+          value={username}
+          onChangeText={setUsername}
+          placeholder="Entrez votre identifiant"
+          placeholderTextColor="rgba(255,255,255,0.3)"
+          autoCapitalize="none"
+        />
+      </View>
+
+      <Text style={styles.inputLabel}>Mot de passe</Text>
+      <View style={styles.inputRow}>
+        <Lock size={18} color="rgba(255,255,255,0.4)" />
+        <TextInput
+          style={styles.textInput}
+          value={password}
+          onChangeText={setPassword}
+          placeholder="Entrez votre mot de passe"
+          placeholderTextColor="rgba(255,255,255,0.3)"
+          secureTextEntry={!showPwd}
+        />
+        <TouchableOpacity onPress={() => setShowPwd(!showPwd)}>
+          {showPwd ? <EyeOff size={18} color="rgba(255,255,255,0.5)" /> : <Eye size={18} color="rgba(255,255,255,0.5)" />}
+        </TouchableOpacity>
+      </View>
+
+      <TouchableOpacity
+        style={[styles.loginBtn, { backgroundColor: '#6366F1' }]}
+        onPress={handleAdminLogin}
+        disabled={loading}
+      >
+        {loading ? (
+          <ActivityIndicator color={Colors.white} />
+        ) : (
+          <Text style={styles.loginBtnText}>Se connecter</Text>
+        )}
+      </TouchableOpacity>
+    </Animated.View>
+  );
+
+  const renderAgencyLogin = () => (
+    <Animated.View style={[styles.formContainer, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
+      <TouchableOpacity style={styles.backBtn} onPress={goBack}>
+        <ArrowLeft size={20} color="rgba(255,255,255,0.7)" />
+        <Text style={styles.backText}>Retour</Text>
+      </TouchableOpacity>
+
+      <View style={styles.formHeader}>
+        <View style={[styles.formIconWrap, { backgroundColor: Colors.accent + '25' }]}>
+          <Building2 size={28} color={Colors.accent} />
+        </View>
+        <Text style={styles.formTitle}>Espace Agence</Text>
+        <Text style={styles.formSubtitle}>Connectez-vous avec vos identifiants</Text>
+      </View>
+
+      <Text style={styles.inputLabel}>Identifiant</Text>
+      <View style={styles.inputRow}>
+        <User size={18} color="rgba(255,255,255,0.4)" />
+        <TextInput
+          style={styles.textInput}
+          value={username}
+          onChangeText={setUsername}
+          placeholder="Identifiant fourni par l'admin"
+          placeholderTextColor="rgba(255,255,255,0.3)"
+          autoCapitalize="none"
+        />
+      </View>
+
+      <Text style={styles.inputLabel}>Mot de passe</Text>
+      <View style={styles.inputRow}>
+        <Lock size={18} color="rgba(255,255,255,0.4)" />
+        <TextInput
+          style={styles.textInput}
+          value={password}
+          onChangeText={setPassword}
+          placeholder="Mot de passe fourni par l'admin"
+          placeholderTextColor="rgba(255,255,255,0.3)"
+          secureTextEntry={!showPwd}
+        />
+        <TouchableOpacity onPress={() => setShowPwd(!showPwd)}>
+          {showPwd ? <EyeOff size={18} color="rgba(255,255,255,0.5)" /> : <Eye size={18} color="rgba(255,255,255,0.5)" />}
+        </TouchableOpacity>
+      </View>
+
+      <TouchableOpacity
+        style={[styles.loginBtn, { backgroundColor: Colors.accent }]}
+        onPress={handleAgencyLogin}
+        disabled={loading}
+      >
+        {loading ? (
+          <ActivityIndicator color={Colors.white} />
+        ) : (
+          <Text style={styles.loginBtnText}>Se connecter</Text>
+        )}
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        style={styles.registerLink}
+        onPress={() => router.push('/register-agency' as any)}
+      >
+        <Text style={styles.registerLinkText}>
+          Pas encore d'agence ?{' '}
+          <Text style={styles.registerLinkBold}>Inscrire mon agence</Text>
+        </Text>
+      </TouchableOpacity>
+    </Animated.View>
+  );
+
+  const renderClientLogin = () => (
+    <Animated.View style={[styles.formContainer, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
+      <TouchableOpacity style={styles.backBtn} onPress={goBack}>
+        <ArrowLeft size={20} color="rgba(255,255,255,0.7)" />
+        <Text style={styles.backText}>Retour</Text>
+      </TouchableOpacity>
+
+      <View style={styles.formHeader}>
+        <View style={[styles.formIconWrap, { backgroundColor: '#10B98125' }]}>
+          <User size={28} color="#10B981" />
+        </View>
+        <Text style={styles.formTitle}>Espace Client</Text>
+        <Text style={styles.formSubtitle}>Connectez-vous avec votre numero</Text>
+      </View>
+
+      <Text style={styles.inputLabel}>Numero de telephone</Text>
+      <View style={styles.inputRow}>
+        <Phone size={18} color="rgba(255,255,255,0.4)" />
+        <TextInput
+          style={styles.textInput}
+          value={phone}
+          onChangeText={setPhone}
+          placeholder="+225 07 00 00 00"
+          placeholderTextColor="rgba(255,255,255,0.3)"
+          keyboardType="phone-pad"
+        />
+      </View>
+
+      <Text style={styles.inputLabel}>Mot de passe</Text>
+      <View style={styles.inputRow}>
+        <Lock size={18} color="rgba(255,255,255,0.4)" />
+        <TextInput
+          style={styles.textInput}
+          value={password}
+          onChangeText={setPassword}
+          placeholder="Entrez votre mot de passe"
+          placeholderTextColor="rgba(255,255,255,0.3)"
+          secureTextEntry={!showPwd}
+        />
+        <TouchableOpacity onPress={() => setShowPwd(!showPwd)}>
+          {showPwd ? <EyeOff size={18} color="rgba(255,255,255,0.5)" /> : <Eye size={18} color="rgba(255,255,255,0.5)" />}
+        </TouchableOpacity>
+      </View>
+
+      <TouchableOpacity
+        style={[styles.loginBtn, { backgroundColor: '#10B981' }]}
+        onPress={handleClientLogin}
+        disabled={loading}
+      >
+        {loading ? (
+          <ActivityIndicator color={Colors.white} />
+        ) : (
+          <Text style={styles.loginBtnText}>Se connecter</Text>
+        )}
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        style={styles.registerLink}
+        onPress={() => router.push('/register-client' as any)}
+      >
+        <Text style={styles.registerLinkText}>
+          Pas encore de compte ?{' '}
+          <Text style={styles.registerLinkBold}>Creer un compte</Text>
+        </Text>
+      </TouchableOpacity>
+    </Animated.View>
+  );
 
   return (
     <View style={styles.container}>
@@ -85,56 +394,36 @@ export default function LoginScreen() {
         ))}
       </View>
       <SafeAreaView style={styles.safeArea}>
-        <Animated.View style={[styles.header, { opacity: fadeAnim }]}>
-          <View style={styles.logoContainer}>
-            <LinearGradient
-              colors={[Colors.accent, '#D4A854']}
-              style={styles.logoGradient}
-            >
-              <Building2 size={32} color={Colors.white} />
-            </LinearGradient>
-          </View>
-          <Text style={styles.appName}>ImmoConnect</Text>
-          <Text style={styles.tagline}>Votre plateforme immobilière complète</Text>
-        </Animated.View>
-
-        <View style={styles.rolesContainer}>
-          <Text style={styles.selectLabel}>Connectez-vous en tant que</Text>
-          {roles.map((item, index) => {
-            const Icon = item.icon;
-            return (
-              <Animated.View
-                key={item.role}
-                style={{
-                  opacity: fadeAnim,
-                  transform: [{ translateY: slideAnims[index] }],
-                }}
-              >
-                <TouchableOpacity
-                  style={styles.roleCard}
-                  onPress={() => handleLogin(item.role)}
-                  activeOpacity={0.85}
-                  testID={`login-${item.role}`}
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={styles.keyboardView}
+        >
+          <ScrollView
+            contentContainerStyle={styles.scrollContent}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+          >
+            <Animated.View style={[styles.header, { opacity: fadeAnim }]}>
+              <View style={styles.logoContainer}>
+                <LinearGradient
+                  colors={[Colors.accent, '#D4A854']}
+                  style={styles.logoGradient}
                 >
-                  <View style={[styles.roleIconContainer, { backgroundColor: item.color + '18' }]}>
-                    <Icon size={24} color={item.color} />
-                  </View>
-                  <View style={styles.roleInfo}>
-                    <Text style={styles.roleLabel}>{item.label}</Text>
-                    <Text style={styles.roleDesc}>{item.desc}</Text>
-                  </View>
-                  <View style={[styles.roleArrow, { backgroundColor: item.color }]}>
-                    <Text style={styles.arrowText}>→</Text>
-                  </View>
-                </TouchableOpacity>
-              </Animated.View>
-            );
-          })}
-        </View>
+                  <Building2 size={32} color={Colors.white} />
+                </LinearGradient>
+              </View>
+              <Text style={styles.appName}>ImmoConnect</Text>
+              <Text style={styles.tagline}>Votre plateforme immobiliere</Text>
+            </Animated.View>
 
-        <Animated.View style={[styles.footer, { opacity: fadeAnim }]}>
-          <Text style={styles.footerText}>Version démo • Données simulées</Text>
-        </Animated.View>
+            <View style={styles.contentArea}>
+              {mode === 'select' && renderSelectMode()}
+              {mode === 'admin-login' && renderAdminLogin()}
+              {mode === 'agency-login' && renderAgencyLogin()}
+              {mode === 'client-login' && renderClientLogin()}
+            </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
       </SafeAreaView>
     </View>
   );
@@ -149,6 +438,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: Colors.primary,
+    gap: 12,
   },
   loadingText: {
     color: Colors.white,
@@ -165,12 +455,19 @@ const styles = StyleSheet.create({
   },
   safeArea: {
     flex: 1,
+  },
+  keyboardView: {
+    flex: 1,
+  },
+  scrollContent: {
+    flexGrow: 1,
     justifyContent: 'center',
     paddingHorizontal: 24,
+    paddingVertical: 20,
   },
   header: {
     alignItems: 'center',
-    marginBottom: 48,
+    marginBottom: 36,
   },
   logoContainer: {
     marginBottom: 16,
@@ -193,7 +490,7 @@ const styles = StyleSheet.create({
     color: 'rgba(255,255,255,0.5)',
     marginTop: 6,
   },
-  rolesContainer: {
+  contentArea: {
     gap: 12,
   },
   selectLabel: {
@@ -202,7 +499,7 @@ const styles = StyleSheet.create({
     fontWeight: '500' as const,
     textTransform: 'uppercase',
     letterSpacing: 1,
-    marginBottom: 4,
+    marginBottom: 12,
   },
   roleCard: {
     backgroundColor: 'rgba(255,255,255,0.08)',
@@ -213,6 +510,7 @@ const styles = StyleSheet.create({
     gap: 14,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.06)',
+    marginBottom: 12,
   },
   roleIconContainer: {
     width: 48,
@@ -246,12 +544,91 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '700' as const,
   },
-  footer: {
-    alignItems: 'center',
-    marginTop: 48,
+  formContainer: {
+    gap: 4,
   },
-  footerText: {
+  backBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 16,
+    alignSelf: 'flex-start',
+  },
+  backText: {
+    color: 'rgba(255,255,255,0.7)',
+    fontSize: 14,
+    fontWeight: '500' as const,
+  },
+  formHeader: {
+    alignItems: 'center',
+    marginBottom: 24,
+  },
+  formIconWrap: {
+    width: 56,
+    height: 56,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+  formTitle: {
+    fontSize: 22,
+    fontWeight: '700' as const,
+    color: Colors.white,
+  },
+  formSubtitle: {
+    fontSize: 13,
+    color: 'rgba(255,255,255,0.5)',
+    marginTop: 4,
+  },
+  inputLabel: {
     fontSize: 12,
-    color: 'rgba(255,255,255,0.25)',
+    color: 'rgba(255,255,255,0.5)',
+    fontWeight: '600' as const,
+    marginBottom: 6,
+    marginTop: 8,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  inputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    height: 52,
+    gap: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
+  },
+  textInput: {
+    flex: 1,
+    color: Colors.white,
+    fontSize: 15,
+  },
+  loginBtn: {
+    height: 52,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 20,
+  },
+  loginBtnText: {
+    color: Colors.white,
+    fontSize: 16,
+    fontWeight: '700' as const,
+  },
+  registerLink: {
+    alignItems: 'center',
+    marginTop: 16,
+    paddingVertical: 8,
+  },
+  registerLinkText: {
+    fontSize: 14,
+    color: 'rgba(255,255,255,0.5)',
+  },
+  registerLinkBold: {
+    color: Colors.white,
+    fontWeight: '700' as const,
   },
 });

@@ -2,7 +2,6 @@ import { useState, useCallback, useMemo, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import createContextHook from '@nkzw/create-context-hook';
 import { Agency, Property, Conversation, Message, PropertyStatus } from '@/types';
-import { mockAgencies, mockProperties, mockConversations, mockMessages } from '@/mocks/data';
 
 const KEYS = {
   agencies: 'immo_agencies',
@@ -10,38 +9,31 @@ const KEYS = {
   conversations: 'immo_conversations',
   messages: 'immo_messages',
   favorites: 'immo_favorites',
-  initialized: 'immo_data_init',
 };
 
 export const [DataProvider, useData] = createContextHook(() => {
-  const [agencies, setAgencies] = useState<Agency[]>(mockAgencies);
-  const [properties, setProperties] = useState<Property[]>(mockProperties);
-  const [conversations, setConversations] = useState<Conversation[]>(mockConversations);
-  const [messages, setMessages] = useState<Message[]>(mockMessages);
+  const [agencies, setAgencies] = useState<Agency[]>([]);
+  const [properties, setProperties] = useState<Property[]>([]);
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [messages, setMessages] = useState<Message[]>([]);
   const [favorites, setFavorites] = useState<string[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
 
   useEffect(() => {
     const load = async () => {
       try {
-        const wasInit = await AsyncStorage.getItem(KEYS.initialized);
-        if (wasInit) {
-          const [ag, pr, co, ms, fv] = await Promise.all([
-            AsyncStorage.getItem(KEYS.agencies),
-            AsyncStorage.getItem(KEYS.properties),
-            AsyncStorage.getItem(KEYS.conversations),
-            AsyncStorage.getItem(KEYS.messages),
-            AsyncStorage.getItem(KEYS.favorites),
-          ]);
-          if (ag) setAgencies(JSON.parse(ag));
-          if (pr) setProperties(JSON.parse(pr));
-          if (co) setConversations(JSON.parse(co));
-          if (ms) setMessages(JSON.parse(ms));
-          if (fv) setFavorites(JSON.parse(fv));
-        } else {
-          await AsyncStorage.setItem(KEYS.initialized, 'true');
-          await persist(mockAgencies, mockProperties, mockConversations, mockMessages, []);
-        }
+        const [ag, pr, co, ms, fv] = await Promise.all([
+          AsyncStorage.getItem(KEYS.agencies),
+          AsyncStorage.getItem(KEYS.properties),
+          AsyncStorage.getItem(KEYS.conversations),
+          AsyncStorage.getItem(KEYS.messages),
+          AsyncStorage.getItem(KEYS.favorites),
+        ]);
+        if (ag) setAgencies(JSON.parse(ag));
+        if (pr) setProperties(JSON.parse(pr));
+        if (co) setConversations(JSON.parse(co));
+        if (ms) setMessages(JSON.parse(ms));
+        if (fv) setFavorites(JSON.parse(fv));
       } catch (e) {
         console.log('Failed to load data:', e);
       } finally {
@@ -50,26 +42,6 @@ export const [DataProvider, useData] = createContextHook(() => {
     };
     load();
   }, []);
-
-  const persist = async (
-    ag: Agency[],
-    pr: Property[],
-    co: Conversation[],
-    ms: Message[],
-    fv: string[]
-  ) => {
-    try {
-      await Promise.all([
-        AsyncStorage.setItem(KEYS.agencies, JSON.stringify(ag)),
-        AsyncStorage.setItem(KEYS.properties, JSON.stringify(pr)),
-        AsyncStorage.setItem(KEYS.conversations, JSON.stringify(co)),
-        AsyncStorage.setItem(KEYS.messages, JSON.stringify(ms)),
-        AsyncStorage.setItem(KEYS.favorites, JSON.stringify(fv)),
-      ]);
-    } catch (e) {
-      console.log('Failed to persist data:', e);
-    }
-  };
 
   const persistAgencies = useCallback((ag: Agency[]) => {
     AsyncStorage.setItem(KEYS.agencies, JSON.stringify(ag)).catch(console.log);
@@ -123,6 +95,14 @@ export const [DataProvider, useData] = createContextHook(() => {
   const addAgency = useCallback((agency: Agency) => {
     setAgencies(prev => {
       const next = [agency, ...prev];
+      persistAgencies(next);
+      return next;
+    });
+  }, [persistAgencies]);
+
+  const updateAgency = useCallback((id: string, updates: Partial<Agency>) => {
+    setAgencies(prev => {
+      const next = prev.map(a => a.id === id ? { ...a, ...updates } : a);
       persistAgencies(next);
       return next;
     });
@@ -315,12 +295,18 @@ export const [DataProvider, useData] = createContextHook(() => {
   }, [properties]);
 
   const resetData = useCallback(async () => {
-    setAgencies(mockAgencies);
-    setProperties(mockProperties);
-    setConversations(mockConversations);
-    setMessages(mockMessages);
+    setAgencies([]);
+    setProperties([]);
+    setConversations([]);
+    setMessages([]);
     setFavorites([]);
-    await persist(mockAgencies, mockProperties, mockConversations, mockMessages, []);
+    await Promise.all([
+      AsyncStorage.setItem(KEYS.agencies, JSON.stringify([])),
+      AsyncStorage.setItem(KEYS.properties, JSON.stringify([])),
+      AsyncStorage.setItem(KEYS.conversations, JSON.stringify([])),
+      AsyncStorage.setItem(KEYS.messages, JSON.stringify([])),
+      AsyncStorage.setItem(KEYS.favorites, JSON.stringify([])),
+    ]);
   }, []);
 
   return {
@@ -335,6 +321,7 @@ export const [DataProvider, useData] = createContextHook(() => {
     rejectAgency,
     deleteAgency,
     addAgency,
+    updateAgency,
     addProperty,
     updateProperty,
     updatePropertyStatus,

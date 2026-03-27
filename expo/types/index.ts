@@ -7,6 +7,20 @@ export interface User {
   role: UserRole;
   avatar?: string;
   phone?: string;
+  password?: string;
+  username?: string;
+  isVerified?: boolean;
+  agencyId?: string;
+}
+
+export interface AgencyAccount {
+  id: string;
+  agencyId: string;
+  agencyName: string;
+  agencyEmail: string;
+  username: string;
+  password: string;
+  createdAt: string;
 }
 
 export interface Agency {
@@ -20,6 +34,7 @@ export interface Agency {
   status: 'pending' | 'approved' | 'rejected';
   createdAt: string;
   propertyCount: number;
+  contactName?: string;
 }
 
 export type PropertyType = 'apartment' | 'house' | 'villa' | 'land' | 'commercial';
@@ -68,4 +83,14 @@ export interface Conversation {
   unreadCount: number;
   propertyId?: string;
   propertyTitle?: string;
+}
+
+export interface ClientAccount {
+  id: string;
+  name: string;
+  phone: string;
+  email: string;
+  password: string;
+  isVerified: boolean;
+  createdAt: string;
 }

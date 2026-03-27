@@ -27,6 +27,8 @@ function RootLayoutNav() {
       <Stack.Screen name="property/[id]" options={{ headerShown: false }} />
       <Stack.Screen name="chat/[id]" options={{ title: "Chat" }} />
       <Stack.Screen name="add-property" options={{ title: "Ajouter un bien" }} />
+      <Stack.Screen name="register-client" options={{ headerShown: false }} />
+      <Stack.Screen name="register-agency" options={{ headerShown: false }} />
     </Stack>
   );
 }

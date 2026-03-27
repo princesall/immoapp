@@ -1,10 +1,13 @@
 import React, { useState, useMemo, useCallback } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, Alert, TextInput, Modal } from 'react-native';
-import { CheckCircle, Clock, XCircle, Plus, Trash2, X, Search } from 'lucide-react-native';
+import { CheckCircle, Clock, XCircle, Trash2, X, Search, Key, Copy, Eye } from 'lucide-react-native';
 import Colors from '@/constants/colors';
 import { useData } from '@/context/DataContext';
+import { useAuth } from '@/context/AuthContext';
 import AgencyCard from '@/components/AgencyCard';
 import { Agency } from '@/types';
+import * as Haptics from 'expo-haptics';
+import { Platform } from 'react-native';
 
 type FilterType = 'all' | 'pending' | 'approved' | 'rejected';
 
@@ -16,15 +19,14 @@ const filters: { key: FilterType; label: string }[] = [
 ];
 
 export default function AgenciesScreen() {
-  const { agencies, approveAgency, rejectAgency, deleteAgency, addAgency } = useData();
+  const { agencies, approveAgency, rejectAgency, deleteAgency } = useData();
+  const { generateAgencyCredentials, getAgencyCredentials } = useAuth();
   const [filter, setFilter] = useState<FilterType>('all');
   const [search, setSearch] = useState('');
-  const [showAddModal, setShowAddModal] = useState(false);
-  const [newName, setNewName] = useState('');
-  const [newEmail, setNewEmail] = useState('');
-  const [newPhone, setNewPhone] = useState('');
-  const [newAddress, setNewAddress] = useState('');
-  const [newDesc, setNewDesc] = useState('');
+  const [showCredModal, setShowCredModal] = useState(false);
+  const [credUsername, setCredUsername] = useState('');
+  const [credPassword, setCredPassword] = useState('');
+  const [credAgencyName, setCredAgencyName] = useState('');
 
   const filteredAgencies = useMemo(() => {
     let result = agencies;
@@ -38,12 +40,30 @@ export default function AgenciesScreen() {
     return result;
   }, [agencies, filter, search]);
 
-  const handleApprove = useCallback((id: string) => {
-    Alert.alert('Approuver', 'Voulez-vous approuver cette agence ?', [
-      { text: 'Annuler', style: 'cancel' },
-      { text: 'Approuver', onPress: () => approveAgency(id) },
-    ]);
-  }, [approveAgency]);
+  const handleApprove = useCallback(async (id: string) => {
+    const agency = agencies.find(a => a.id === id);
+    if (!agency) return;
+
+    Alert.alert(
+      'Approuver',
+      `Voulez-vous approuver l'agence "${agency.name}" ? Des identifiants de connexion seront generes automatiquement.`,
+      [
+        { text: 'Annuler', style: 'cancel' },
+        {
+          text: 'Approuver',
+          onPress: async () => {
+            approveAgency(id);
+            const creds = await generateAgencyCredentials(id, agency.name, agency.email);
+            if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+            setCredAgencyName(agency.name);
+            setCredUsername(creds.username);
+            setCredPassword(creds.password);
+            setShowCredModal(true);
+          },
+        },
+      ]
+    );
+  }, [agencies, approveAgency, generateAgencyCredentials]);
 
   const handleReject = useCallback((id: string) => {
     Alert.alert('Rejeter', 'Voulez-vous rejeter cette agence ?', [
@@ -63,48 +83,48 @@ export default function AgenciesScreen() {
     );
   }, [deleteAgency]);
 
-  const handleAddAgency = useCallback(() => {
-    if (!newName.trim() || !newEmail.trim()) {
-      Alert.alert('Erreur', 'Le nom et l\'email sont obligatoires.');
-      return;
+  const handleViewCredentials = useCallback((agencyId: string, agencyName: string) => {
+    const creds = getAgencyCredentials(agencyId);
+    if (creds) {
+      setCredAgencyName(agencyName);
+      setCredUsername(creds.username);
+      setCredPassword(creds.password);
+      setShowCredModal(true);
+    } else {
+      Alert.alert('Info', 'Aucun identifiant genere pour cette agence.');
     }
-    const agency: Agency = {
-      id: `agency-${Date.now()}`,
-      name: newName.trim(),
-      email: newEmail.trim(),
-      phone: newPhone.trim() || '+225 00 00 00 00',
-      address: newAddress.trim() || 'Abidjan',
-      description: newDesc.trim() || 'Nouvelle agence immobiliere',
-      status: 'approved',
-      createdAt: new Date().toISOString().split('T')[0],
-      propertyCount: 0,
-    };
-    addAgency(agency);
-    setShowAddModal(false);
-    setNewName('');
-    setNewEmail('');
-    setNewPhone('');
-    setNewAddress('');
-    setNewDesc('');
-    Alert.alert('Succes', 'Agence ajoutee avec succes !');
-  }, [newName, newEmail, newPhone, newAddress, newDesc, addAgency]);
+  }, [getAgencyCredentials]);
 
-  const renderAgency = useCallback(({ item }: { item: Agency }) => (
-    <View>
-      <AgencyCard
-        agency={item}
-        onApprove={handleApprove}
-        onReject={handleReject}
-      />
-      <TouchableOpacity
-        style={styles.deleteRow}
-        onPress={() => handleDelete(item.id, item.name)}
-      >
-        <Trash2 size={14} color={Colors.error} />
-        <Text style={styles.deleteText}>Supprimer cette agence</Text>
-      </TouchableOpacity>
-    </View>
-  ), [handleApprove, handleReject, handleDelete]);
+  const renderAgency = useCallback(({ item }: { item: Agency }) => {
+    const hasCreds = !!getAgencyCredentials(item.id);
+    return (
+      <View>
+        <AgencyCard
+          agency={item}
+          onApprove={handleApprove}
+          onReject={handleReject}
+        />
+        <View style={styles.actionRow}>
+          {item.status === 'approved' && hasCreds && (
+            <TouchableOpacity
+              style={styles.viewCredsBtn}
+              onPress={() => handleViewCredentials(item.id, item.name)}
+            >
+              <Key size={14} color={Colors.primary} />
+              <Text style={styles.viewCredsText}>Voir identifiants</Text>
+            </TouchableOpacity>
+          )}
+          <TouchableOpacity
+            style={styles.deleteBtn}
+            onPress={() => handleDelete(item.id, item.name)}
+          >
+            <Trash2 size={14} color={Colors.error} />
+            <Text style={styles.deleteText}>Supprimer</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  }, [handleApprove, handleReject, handleDelete, handleViewCredentials, getAgencyCredentials]);
 
   return (
     <View style={styles.container}>
@@ -124,9 +144,6 @@ export default function AgenciesScreen() {
             </TouchableOpacity>
           )}
         </View>
-        <TouchableOpacity style={styles.addBtn} onPress={() => setShowAddModal(true)}>
-          <Plus size={18} color={Colors.white} />
-        </TouchableOpacity>
       </View>
 
       <View style={styles.filterRow}>
@@ -150,72 +167,55 @@ export default function AgenciesScreen() {
         contentContainerStyle={styles.list}
         ListEmptyComponent={
           <View style={styles.empty}>
-            <Text style={styles.emptyText}>Aucune agence trouvee</Text>
+            <Text style={styles.emptyTitle}>Aucune agence</Text>
+            <Text style={styles.emptyText}>
+              Les agences qui s'inscrivent apparaitront ici
+            </Text>
           </View>
         }
       />
 
-      <Modal visible={showAddModal} animationType="slide" transparent>
+      <Modal visible={showCredModal} animationType="slide" transparent>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Ajouter une agence</Text>
-              <TouchableOpacity onPress={() => setShowAddModal(false)}>
+              <Key size={22} color={Colors.accent} />
+              <Text style={styles.modalTitle}>Identifiants generes</Text>
+              <TouchableOpacity onPress={() => setShowCredModal(false)}>
                 <X size={22} color={Colors.text} />
               </TouchableOpacity>
             </View>
 
-            <Text style={styles.inputLabel}>Nom *</Text>
-            <TextInput
-              style={styles.modalInput}
-              value={newName}
-              onChangeText={setNewName}
-              placeholder="Nom de l'agence"
-              placeholderTextColor={Colors.textLight}
-            />
+            <View style={styles.credCard}>
+              <Text style={styles.credAgencyName}>{credAgencyName}</Text>
 
-            <Text style={styles.inputLabel}>Email *</Text>
-            <TextInput
-              style={styles.modalInput}
-              value={newEmail}
-              onChangeText={setNewEmail}
-              placeholder="email@agence.com"
-              placeholderTextColor={Colors.textLight}
-              keyboardType="email-address"
-              autoCapitalize="none"
-            />
+              <View style={styles.credRow}>
+                <Text style={styles.credLabel}>Identifiant</Text>
+                <View style={styles.credValueRow}>
+                  <Text style={styles.credValue}>{credUsername}</Text>
+                </View>
+              </View>
 
-            <Text style={styles.inputLabel}>Telephone</Text>
-            <TextInput
-              style={styles.modalInput}
-              value={newPhone}
-              onChangeText={setNewPhone}
-              placeholder="+225 07 00 00 00"
-              placeholderTextColor={Colors.textLight}
-              keyboardType="phone-pad"
-            />
+              <View style={styles.credRow}>
+                <Text style={styles.credLabel}>Mot de passe</Text>
+                <View style={styles.credValueRow}>
+                  <Text style={styles.credValue}>{credPassword}</Text>
+                </View>
+              </View>
+            </View>
 
-            <Text style={styles.inputLabel}>Adresse</Text>
-            <TextInput
-              style={styles.modalInput}
-              value={newAddress}
-              onChangeText={setNewAddress}
-              placeholder="Cocody, Abidjan"
-              placeholderTextColor={Colors.textLight}
-            />
+            <View style={styles.credNotice}>
+              <Text style={styles.credNoticeText}>
+                Communiquez ces identifiants a l'agence par email ou telephone.
+                L'agence pourra les utiliser pour se connecter.
+              </Text>
+            </View>
 
-            <Text style={styles.inputLabel}>Description</Text>
-            <TextInput
-              style={[styles.modalInput, styles.textArea]}
-              value={newDesc}
-              onChangeText={setNewDesc}
-              placeholder="Description de l'agence..."
-              placeholderTextColor={Colors.textLight}
-              multiline
-            />
-
-            <TouchableOpacity style={styles.submitBtn} onPress={handleAddAgency}>
-              <Text style={styles.submitBtnText}>Ajouter l'agence</Text>
+            <TouchableOpacity
+              style={styles.closeBtn}
+              onPress={() => setShowCredModal(false)}
+            >
+              <Text style={styles.closeBtnText}>Fermer</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -252,14 +252,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: Colors.text,
   },
-  addBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
-    backgroundColor: Colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   filterRow: {
     flexDirection: 'row',
     paddingHorizontal: 16,
@@ -290,14 +282,29 @@ const styles = StyleSheet.create({
     padding: 16,
     paddingTop: 4,
   },
-  deleteRow: {
+  actionRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 20,
     marginTop: -6,
     marginBottom: 16,
     paddingVertical: 8,
+  },
+  viewCredsBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  viewCredsText: {
+    fontSize: 12,
+    color: Colors.primary,
+    fontWeight: '600' as const,
+  },
+  deleteBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   deleteText: {
     fontSize: 12,
@@ -307,10 +314,17 @@ const styles = StyleSheet.create({
   empty: {
     alignItems: 'center',
     paddingTop: 60,
+    gap: 8,
+  },
+  emptyTitle: {
+    fontSize: 17,
+    fontWeight: '700' as const,
+    color: Colors.text,
   },
   emptyText: {
-    fontSize: 15,
+    fontSize: 14,
     color: Colors.textSecondary,
+    textAlign: 'center',
   },
   modalOverlay: {
     flex: 1,
@@ -323,48 +337,80 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 24,
     padding: 20,
     paddingBottom: 40,
-    maxHeight: '85%',
   },
   modalHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 20,
+    gap: 10,
   },
   modalTitle: {
+    flex: 1,
     fontSize: 20,
     fontWeight: '700' as const,
     color: Colors.text,
   },
-  inputLabel: {
-    fontSize: 13,
-    fontWeight: '600' as const,
-    color: Colors.text,
-    marginBottom: 6,
-    marginTop: 10,
+  credCard: {
+    backgroundColor: Colors.primary + '08',
+    borderRadius: 16,
+    padding: 20,
+    gap: 14,
+    borderWidth: 1,
+    borderColor: Colors.primary + '15',
   },
-  modalInput: {
-    backgroundColor: Colors.inputBg,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 15,
-    color: Colors.text,
+  credAgencyName: {
+    fontSize: 18,
+    fontWeight: '700' as const,
+    color: Colors.primary,
+    marginBottom: 4,
+  },
+  credRow: {
+    gap: 4,
+  },
+  credLabel: {
+    fontSize: 12,
+    fontWeight: '600' as const,
+    color: Colors.textSecondary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  credValueRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.white,
+    borderRadius: 10,
+    padding: 12,
     borderWidth: 1,
     borderColor: Colors.border,
   },
-  textArea: {
-    minHeight: 80,
-    textAlignVertical: 'top',
+  credValue: {
+    flex: 1,
+    fontSize: 18,
+    fontWeight: '700' as const,
+    color: Colors.text,
+    letterSpacing: 1,
   },
-  submitBtn: {
+  credNotice: {
+    backgroundColor: Colors.warningLight,
+    borderRadius: 12,
+    padding: 14,
+    marginTop: 16,
+  },
+  credNoticeText: {
+    fontSize: 13,
+    color: Colors.warning,
+    lineHeight: 20,
+    fontWeight: '500' as const,
+  },
+  closeBtn: {
     backgroundColor: Colors.primary,
     paddingVertical: 16,
     borderRadius: 14,
     alignItems: 'center',
-    marginTop: 20,
+    marginTop: 16,
   },
-  submitBtnText: {
+  closeBtnText: {
     fontSize: 16,
     fontWeight: '700' as const,
     color: Colors.white,
