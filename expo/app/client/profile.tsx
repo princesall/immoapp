@@ -1,19 +1,26 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
-import { LogOut, User, Bell, Globe, HelpCircle, ChevronRight, Shield } from 'lucide-react-native';
+import { LogOut, User, Bell, Globe, HelpCircle, ChevronRight, Shield, Heart, MessageSquare } from 'lucide-react-native';
 import Colors from '@/constants/colors';
 import { useAuth } from '@/context/AuthContext';
+import { useData } from '@/context/DataContext';
 
 export default function ClientProfile() {
   const { user, logout } = useAuth();
+  const { favorites, conversations } = useData();
   const router = useRouter();
 
+  const myConversations = useMemo(() =>
+    conversations.filter(c => c.participantIds.includes(user?.id ?? '')),
+    [conversations, user?.id]
+  );
+
   const handleLogout = () => {
-    Alert.alert('Déconnexion', 'Voulez-vous vous déconnecter ?', [
+    Alert.alert('Deconnexion', 'Voulez-vous vous deconnecter ?', [
       { text: 'Annuler', style: 'cancel' },
       {
-        text: 'Déconnexion',
+        text: 'Deconnexion',
         style: 'destructive',
         onPress: async () => {
           await logout();
@@ -25,9 +32,9 @@ export default function ClientProfile() {
 
   const menuItems = [
     { icon: User, label: 'Mon Profil', subtitle: 'Modifier mes informations' },
-    { icon: Shield, label: 'Sécurité', subtitle: 'Mot de passe' },
-    { icon: Bell, label: 'Notifications', subtitle: 'Gérer les alertes' },
-    { icon: Globe, label: 'Langue', subtitle: 'Français' },
+    { icon: Shield, label: 'Securite', subtitle: 'Mot de passe' },
+    { icon: Bell, label: 'Notifications', subtitle: 'Gerer les alertes' },
+    { icon: Globe, label: 'Langue', subtitle: 'Francais' },
     { icon: HelpCircle, label: 'Aide', subtitle: 'Centre d\'aide' },
   ];
 
@@ -42,6 +49,25 @@ export default function ClientProfile() {
         <View style={styles.roleBadge}>
           <Text style={styles.roleText}>Client</Text>
         </View>
+      </View>
+
+      <View style={styles.statsRow}>
+        <TouchableOpacity
+          style={styles.statBox}
+          onPress={() => router.push('/client/favorites' as any)}
+        >
+          <Heart size={16} color="#EF4444" />
+          <Text style={styles.statValue}>{favorites.length}</Text>
+          <Text style={styles.statLabel}>Favoris</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.statBox}
+          onPress={() => router.push('/client/messages' as any)}
+        >
+          <MessageSquare size={16} color={Colors.primary} />
+          <Text style={styles.statValue}>{myConversations.length}</Text>
+          <Text style={styles.statLabel}>Discussions</Text>
+        </TouchableOpacity>
       </View>
 
       <View style={styles.menuSection}>
@@ -64,7 +90,7 @@ export default function ClientProfile() {
 
       <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout} testID="logout-btn">
         <LogOut size={20} color={Colors.error} />
-        <Text style={styles.logoutText}>Se déconnecter</Text>
+        <Text style={styles.logoutText}>Se deconnecter</Text>
       </TouchableOpacity>
     </ScrollView>
   );
@@ -84,7 +110,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     padding: 24,
     alignItems: 'center',
-    marginBottom: 20,
+    marginBottom: 16,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.05,
@@ -126,6 +152,29 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#10B981',
     fontWeight: '600' as const,
+  },
+  statsRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 20,
+  },
+  statBox: {
+    flex: 1,
+    backgroundColor: Colors.card,
+    borderRadius: 14,
+    padding: 14,
+    alignItems: 'center',
+    gap: 4,
+  },
+  statValue: {
+    fontSize: 20,
+    fontWeight: '800' as const,
+    color: Colors.text,
+  },
+  statLabel: {
+    fontSize: 11,
+    color: Colors.textSecondary,
+    fontWeight: '500' as const,
   },
   menuSection: {
     backgroundColor: Colors.card,

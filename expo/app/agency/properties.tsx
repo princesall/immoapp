@@ -1,7 +1,8 @@
 import React, { useState, useMemo, useCallback } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, Alert } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, Alert, Modal, TextInput, ScrollView } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Plus, Trash2, Key, ShoppingBag, RotateCcw } from 'lucide-react-native';
+import { Plus, Trash2, RotateCcw, Edit3, X, Eye } from 'lucide-react-native';
+import * as Haptics from 'expo-haptics';
 import Colors from '@/constants/colors';
 import { useAuth } from '@/context/AuthContext';
 import { useData } from '@/context/DataContext';
@@ -12,15 +13,21 @@ type FilterType = 'all' | 'available' | 'rented' | 'sold';
 const filters: { key: FilterType; label: string }[] = [
   { key: 'all', label: 'Tous' },
   { key: 'available', label: 'Disponibles' },
-  { key: 'rented', label: 'Loués' },
+  { key: 'rented', label: 'Loues' },
   { key: 'sold', label: 'Vendus' },
 ];
 
 export default function AgencyProperties() {
   const { user } = useAuth();
-  const { properties, updatePropertyStatus, deleteProperty } = useData();
+  const { properties, updatePropertyStatus, deleteProperty, updateProperty } = useData();
   const router = useRouter();
   const [filter, setFilter] = useState<FilterType>('all');
+  const [editingProperty, setEditingProperty] = useState<Property | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editPrice, setEditPrice] = useState('');
+  const [editDesc, setEditDesc] = useState('');
+  const [editAddress, setEditAddress] = useState('');
+  const [editCity, setEditCity] = useState('');
 
   const myProperties = useMemo(() => {
     const mine = properties.filter(p => p.agencyId === user?.id);
@@ -29,9 +36,10 @@ export default function AgencyProperties() {
   }, [properties, user?.id, filter]);
 
   const handleStatusChange = useCallback((property: Property) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     const options: { text: string; status: PropertyStatus }[] = [];
     if (property.status !== 'available') options.push({ text: 'Disponible', status: 'available' });
-    if (property.status !== 'rented' && property.listingType === 'rent') options.push({ text: 'Loué', status: 'rented' });
+    if (property.status !== 'rented' && property.listingType === 'rent') options.push({ text: 'Loue', status: 'rented' });
     if (property.status !== 'sold' && property.listingType === 'sale') options.push({ text: 'Vendu', status: 'sold' });
 
     Alert.alert('Changer le statut', `Bien: ${property.title}`, [
@@ -43,12 +51,39 @@ export default function AgencyProperties() {
     ]);
   }, [updatePropertyStatus]);
 
-  const handleDelete = useCallback((id: string) => {
-    Alert.alert('Supprimer', 'Voulez-vous supprimer ce bien ?', [
+  const handleDelete = useCallback((id: string, title: string) => {
+    Alert.alert('Supprimer', `Supprimer "${title}" ?`, [
       { text: 'Annuler', style: 'cancel' },
       { text: 'Supprimer', style: 'destructive', onPress: () => deleteProperty(id) },
     ]);
   }, [deleteProperty]);
+
+  const openEdit = useCallback((property: Property) => {
+    setEditingProperty(property);
+    setEditTitle(property.title);
+    setEditPrice(String(property.price));
+    setEditDesc(property.description);
+    setEditAddress(property.address);
+    setEditCity(property.city);
+  }, []);
+
+  const handleSaveEdit = useCallback(() => {
+    if (!editingProperty) return;
+    if (!editTitle.trim() || !editPrice.trim()) {
+      Alert.alert('Erreur', 'Le titre et le prix sont obligatoires.');
+      return;
+    }
+    updateProperty(editingProperty.id, {
+      title: editTitle.trim(),
+      price: parseInt(editPrice.replace(/\D/g, ''), 10) || 0,
+      description: editDesc.trim(),
+      address: editAddress.trim(),
+      city: editCity.trim(),
+    });
+    setEditingProperty(null);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    Alert.alert('Succes', 'Bien modifie avec succes !');
+  }, [editingProperty, editTitle, editPrice, editDesc, editAddress, editCity, updateProperty]);
 
   const getStatusStyle = (status: string) => {
     switch (status) {
@@ -62,50 +97,61 @@ export default function AgencyProperties() {
   const getStatusLabel = (status: string) => {
     switch (status) {
       case 'available': return 'Disponible';
-      case 'rented': return 'Loué';
+      case 'rented': return 'Loue';
       case 'sold': return 'Vendu';
       default: return status;
     }
   };
 
+  const formatPrice = (price: number, listingType: string) => {
+    const suffix = listingType === 'rent' ? '/mois' : '';
+    if (price >= 1000000) return `${(price / 1000000).toFixed(price % 1000000 === 0 ? 0 : 1)}M FCFA${suffix}`;
+    if (price >= 1000) return `${(price / 1000).toFixed(0)}K FCFA${suffix}`;
+    return `${price} FCFA${suffix}`;
+  };
+
   const renderProperty = useCallback(({ item }: { item: Property }) => {
     const statusStyle = getStatusStyle(item.status);
     return (
-      <TouchableOpacity
-        style={styles.propertyItem}
-        onPress={() => router.push(`/property/${item.id}`)}
-        activeOpacity={0.9}
-      >
-        <View style={styles.propertyHeader}>
-          <View style={styles.propertyTitleRow}>
-            <Text style={styles.propertyTitle} numberOfLines={1}>{item.title}</Text>
-            <View style={[styles.statusPill, { backgroundColor: statusStyle.bg }]}>
-              <Text style={[styles.statusPillText, { color: statusStyle.color }]}>
-                {getStatusLabel(item.status)}
-              </Text>
+      <View style={styles.propertyItem}>
+        <TouchableOpacity
+          style={styles.propertyContent}
+          onPress={() => router.push(`/property/${item.id}` as any)}
+          activeOpacity={0.9}
+        >
+          <View style={styles.propertyHeader}>
+            <View style={styles.propertyTitleRow}>
+              <Text style={styles.propertyTitle} numberOfLines={1}>{item.title}</Text>
+              <View style={[styles.statusPill, { backgroundColor: statusStyle.bg }]}>
+                <Text style={[styles.statusPillText, { color: statusStyle.color }]}>
+                  {getStatusLabel(item.status)}
+                </Text>
+              </View>
             </View>
+            <Text style={styles.propertyAddress}>{item.address}, {item.city}</Text>
+            <Text style={styles.propertyPrice}>{formatPrice(item.price, item.listingType)}</Text>
           </View>
-          <Text style={styles.propertyAddress}>{item.address}, {item.city}</Text>
-          <Text style={styles.propertyPrice}>
-            {item.price >= 1000000
-              ? `${(item.price / 1000000).toFixed(item.price % 1000000 === 0 ? 0 : 1)}M FCFA`
-              : `${(item.price / 1000).toFixed(0)}K FCFA`}
-            {item.listingType === 'rent' ? '/mois' : ''}
-          </Text>
-        </View>
+        </TouchableOpacity>
         <View style={styles.propertyActions}>
+          <TouchableOpacity style={styles.actionBtn} onPress={() => router.push(`/property/${item.id}` as any)}>
+            <Eye size={15} color={Colors.primary} />
+            <Text style={styles.actionBtnText}>Voir</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.actionBtn} onPress={() => openEdit(item)}>
+            <Edit3 size={15} color={Colors.accent} />
+            <Text style={[styles.actionBtnText, { color: Colors.accent }]}>Modifier</Text>
+          </TouchableOpacity>
           <TouchableOpacity style={styles.actionBtn} onPress={() => handleStatusChange(item)}>
-            <RotateCcw size={16} color={Colors.primary} />
+            <RotateCcw size={15} color={Colors.primary} />
             <Text style={styles.actionBtnText}>Statut</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={[styles.actionBtn, styles.deleteBtn]} onPress={() => handleDelete(item.id)}>
-            <Trash2 size={16} color={Colors.error} />
-            <Text style={[styles.actionBtnText, { color: Colors.error }]}>Supprimer</Text>
+          <TouchableOpacity style={[styles.actionBtn, styles.deleteBtn]} onPress={() => handleDelete(item.id, item.title)}>
+            <Trash2 size={15} color={Colors.error} />
           </TouchableOpacity>
         </View>
-      </TouchableOpacity>
+      </View>
     );
-  }, [router, handleStatusChange, handleDelete]);
+  }, [router, handleStatusChange, handleDelete, openEdit]);
 
   return (
     <View style={styles.container}>
@@ -125,7 +171,7 @@ export default function AgencyProperties() {
         </View>
         <TouchableOpacity
           style={styles.addButton}
-          onPress={() => router.push('/add-property')}
+          onPress={() => router.push('/add-property' as any)}
         >
           <Plus size={18} color={Colors.white} />
         </TouchableOpacity>
@@ -138,10 +184,10 @@ export default function AgencyProperties() {
         contentContainerStyle={styles.list}
         ListEmptyComponent={
           <View style={styles.empty}>
-            <Text style={styles.emptyText}>Aucun bien trouvé</Text>
+            <Text style={styles.emptyText}>Aucun bien trouve</Text>
             <TouchableOpacity
               style={styles.emptyBtn}
-              onPress={() => router.push('/add-property')}
+              onPress={() => router.push('/add-property' as any)}
             >
               <Plus size={16} color={Colors.white} />
               <Text style={styles.emptyBtnText}>Ajouter un bien</Text>
@@ -149,6 +195,72 @@ export default function AgencyProperties() {
           </View>
         }
       />
+
+      <Modal visible={!!editingProperty} animationType="slide" transparent>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Modifier le bien</Text>
+              <TouchableOpacity onPress={() => setEditingProperty(null)}>
+                <X size={22} color={Colors.text} />
+              </TouchableOpacity>
+            </View>
+            <ScrollView showsVerticalScrollIndicator={false}>
+              <Text style={styles.inputLabel}>Titre *</Text>
+              <TextInput
+                style={styles.modalInput}
+                value={editTitle}
+                onChangeText={setEditTitle}
+                placeholder="Titre du bien"
+                placeholderTextColor={Colors.textLight}
+              />
+
+              <Text style={styles.inputLabel}>Prix (FCFA) *</Text>
+              <TextInput
+                style={styles.modalInput}
+                value={editPrice}
+                onChangeText={setEditPrice}
+                placeholder="Prix"
+                placeholderTextColor={Colors.textLight}
+                keyboardType="numeric"
+              />
+
+              <Text style={styles.inputLabel}>Description</Text>
+              <TextInput
+                style={[styles.modalInput, styles.textArea]}
+                value={editDesc}
+                onChangeText={setEditDesc}
+                placeholder="Description"
+                placeholderTextColor={Colors.textLight}
+                multiline
+              />
+
+              <Text style={styles.inputLabel}>Adresse</Text>
+              <TextInput
+                style={styles.modalInput}
+                value={editAddress}
+                onChangeText={setEditAddress}
+                placeholder="Adresse"
+                placeholderTextColor={Colors.textLight}
+              />
+
+              <Text style={styles.inputLabel}>Ville</Text>
+              <TextInput
+                style={styles.modalInput}
+                value={editCity}
+                onChangeText={setEditCity}
+                placeholder="Ville"
+                placeholderTextColor={Colors.textLight}
+              />
+
+              <TouchableOpacity style={styles.saveBtn} onPress={handleSaveEdit}>
+                <Text style={styles.saveBtnText}>Sauvegarder</Text>
+              </TouchableOpacity>
+              <View style={{ height: 40 }} />
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -205,16 +317,18 @@ const styles = StyleSheet.create({
   propertyItem: {
     backgroundColor: Colors.card,
     borderRadius: 14,
-    padding: 16,
     marginBottom: 12,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.05,
     shadowRadius: 8,
     elevation: 2,
+    overflow: 'hidden',
+  },
+  propertyContent: {
+    padding: 16,
   },
   propertyHeader: {
-    marginBottom: 12,
   },
   propertyTitleRow: {
     flexDirection: 'row',
@@ -250,28 +364,31 @@ const styles = StyleSheet.create({
   },
   propertyActions: {
     flexDirection: 'row',
-    gap: 10,
-    paddingTop: 12,
+    gap: 0,
+    paddingHorizontal: 8,
+    paddingBottom: 10,
+    paddingTop: 4,
     borderTopWidth: 1,
     borderTopColor: Colors.border,
+    marginHorizontal: 12,
   },
   actionBtn: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 4,
     paddingVertical: 8,
-    borderRadius: 10,
-    backgroundColor: Colors.primary + '10',
+    borderRadius: 8,
   },
   actionBtnText: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '600' as const,
     color: Colors.primary,
   },
   deleteBtn: {
-    backgroundColor: Colors.errorLight,
+    flex: 0,
+    paddingHorizontal: 12,
   },
   empty: {
     alignItems: 'center',
@@ -294,6 +411,63 @@ const styles = StyleSheet.create({
   emptyBtnText: {
     fontSize: 14,
     fontWeight: '600' as const,
+    color: Colors.white,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: Colors.overlay,
+    justifyContent: 'flex-end',
+  },
+  modalContent: {
+    backgroundColor: Colors.white,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 20,
+    paddingBottom: 40,
+    maxHeight: '80%',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: '700' as const,
+    color: Colors.text,
+  },
+  inputLabel: {
+    fontSize: 13,
+    fontWeight: '600' as const,
+    color: Colors.text,
+    marginBottom: 6,
+    marginTop: 10,
+  },
+  modalInput: {
+    backgroundColor: Colors.inputBg,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 15,
+    color: Colors.text,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  textArea: {
+    minHeight: 80,
+    textAlignVertical: 'top',
+  },
+  saveBtn: {
+    backgroundColor: Colors.accent,
+    paddingVertical: 16,
+    borderRadius: 14,
+    alignItems: 'center',
+    marginTop: 20,
+  },
+  saveBtnText: {
+    fontSize: 16,
+    fontWeight: '700' as const,
     color: Colors.white,
   },
 });

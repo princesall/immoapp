@@ -1,13 +1,14 @@
 import React from 'react';
-import { View, Text, StyleSheet, ScrollView } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Building2, Home, CheckCircle, Clock, TrendingUp, ShoppingBag } from 'lucide-react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import { useRouter } from 'expo-router';
+import { Building2, Home, CheckCircle, Clock, TrendingUp, ShoppingBag, ChevronRight, XCircle } from 'lucide-react-native';
 import Colors from '@/constants/colors';
 import { useData } from '@/context/DataContext';
 import StatCard from '@/components/StatCard';
 
 export default function AdminDashboard() {
   const { stats, agencies } = useData();
+  const router = useRouter();
 
   const recentAgencies = agencies.filter(a => a.status === 'pending').slice(0, 3);
 
@@ -15,10 +16,10 @@ export default function AdminDashboard() {
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <View style={styles.welcomeBanner}>
         <Text style={styles.welcomeTitle}>Bienvenue, Admin</Text>
-        <Text style={styles.welcomeSubtitle}>Voici un aperçu de la plateforme</Text>
+        <Text style={styles.welcomeSubtitle}>Voici un apercu de la plateforme</Text>
       </View>
 
-      <Text style={styles.sectionTitle}>Statistiques</Text>
+      <Text style={styles.sectionTitle}>Agences</Text>
       <View style={styles.statsGrid}>
         <StatCard
           title="Agences totales"
@@ -35,9 +36,11 @@ export default function AdminDashboard() {
           bgColor={Colors.warningLight}
         />
       </View>
+
+      <Text style={styles.sectionTitle}>Biens immobiliers</Text>
       <View style={styles.statsGrid}>
         <StatCard
-          title="Biens publiés"
+          title="Biens publies"
           value={stats.totalProperties}
           icon={<Home size={20} color={Colors.accent} />}
           color={Colors.accent}
@@ -53,7 +56,7 @@ export default function AdminDashboard() {
       </View>
       <View style={styles.statsGrid}>
         <StatCard
-          title="Loués"
+          title="Loues"
           value={stats.rentedProperties}
           icon={<TrendingUp size={20} color="#3B82F6" />}
           color="#3B82F6"
@@ -70,17 +73,36 @@ export default function AdminDashboard() {
 
       {recentAgencies.length > 0 && (
         <>
-          <Text style={styles.sectionTitle}>Demandes en attente</Text>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>Demandes en attente</Text>
+            <TouchableOpacity onPress={() => router.push('/admin/agencies' as any)}>
+              <Text style={styles.seeAll}>Voir tout</Text>
+            </TouchableOpacity>
+          </View>
           {recentAgencies.map(agency => (
-            <View key={agency.id} style={styles.pendingCard}>
+            <TouchableOpacity
+              key={agency.id}
+              style={styles.pendingCard}
+              onPress={() => router.push('/admin/agencies' as any)}
+              activeOpacity={0.8}
+            >
               <View style={styles.pendingDot} />
               <View style={styles.pendingInfo}>
                 <Text style={styles.pendingName}>{agency.name}</Text>
                 <Text style={styles.pendingDate}>Inscrite le {agency.createdAt}</Text>
+                <Text style={styles.pendingEmail}>{agency.email}</Text>
               </View>
-            </View>
+              <ChevronRight size={18} color={Colors.textLight} />
+            </TouchableOpacity>
           ))}
         </>
+      )}
+
+      {recentAgencies.length === 0 && (
+        <View style={styles.noRequests}>
+          <CheckCircle size={24} color={Colors.success} />
+          <Text style={styles.noRequestsText}>Toutes les demandes sont traitees</Text>
+        </View>
       )}
     </ScrollView>
   );
@@ -111,12 +133,24 @@ const styles = StyleSheet.create({
     color: 'rgba(255,255,255,0.6)',
     marginTop: 4,
   },
+  sectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+    marginTop: 8,
+  },
   sectionTitle: {
     fontSize: 17,
     fontWeight: '700' as const,
     color: Colors.text,
     marginBottom: 12,
     marginTop: 8,
+  },
+  seeAll: {
+    fontSize: 13,
+    fontWeight: '600' as const,
+    color: Colors.primary,
   },
   statsGrid: {
     flexDirection: 'row',
@@ -152,5 +186,24 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: Colors.textSecondary,
     marginTop: 2,
+  },
+  pendingEmail: {
+    fontSize: 11,
+    color: Colors.textLight,
+    marginTop: 2,
+  },
+  noRequests: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: Colors.successLight,
+    borderRadius: 12,
+    padding: 16,
+    marginTop: 8,
+  },
+  noRequestsText: {
+    fontSize: 14,
+    fontWeight: '600' as const,
+    color: Colors.success,
   },
 });

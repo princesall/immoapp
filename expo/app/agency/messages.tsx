@@ -13,7 +13,9 @@ export default function AgencyMessages() {
   const router = useRouter();
 
   const myConversations = useMemo(() =>
-    conversations.filter(c => c.participantIds.includes(user?.id ?? '')),
+    conversations
+      .filter(c => c.participantIds.includes(user?.id ?? '') && c.lastMessage !== '')
+      .sort((a, b) => new Date(b.lastMessageTime).getTime() - new Date(a.lastMessageTime).getTime()),
     [conversations, user?.id]
   );
 
@@ -24,13 +26,23 @@ export default function AgencyMessages() {
 
   const formatTime = (timestamp: string) => {
     const date = new Date(timestamp);
-    return `${date.getDate()}/${date.getMonth() + 1} ${date.getHours()}:${String(date.getMinutes()).padStart(2, '0')}`;
+    const now = new Date();
+    const diffDays = Math.floor((now.getTime() - date.getTime()) / (1000 * 60 * 60 * 24));
+    if (diffDays === 0) {
+      return `${date.getHours()}:${String(date.getMinutes()).padStart(2, '0')}`;
+    } else if (diffDays === 1) {
+      return 'Hier';
+    } else if (diffDays < 7) {
+      const days = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'];
+      return days[date.getDay()];
+    }
+    return `${date.getDate()}/${date.getMonth() + 1}`;
   };
 
   const renderConversation = ({ item }: { item: Conversation }) => (
     <TouchableOpacity
-      style={styles.convItem}
-      onPress={() => router.push(`/chat/${item.id}`)}
+      style={[styles.convItem, item.unreadCount > 0 && styles.convItemUnread]}
+      onPress={() => router.push(`/chat/${item.id}` as any)}
       activeOpacity={0.8}
     >
       <View style={styles.convAvatar}>
@@ -38,13 +50,15 @@ export default function AgencyMessages() {
       </View>
       <View style={styles.convInfo}>
         <View style={styles.convTopRow}>
-          <Text style={styles.convName}>{getOtherName(item)}</Text>
+          <Text style={[styles.convName, item.unreadCount > 0 && styles.convNameBold]}>{getOtherName(item)}</Text>
           <Text style={styles.convTime}>{formatTime(item.lastMessageTime)}</Text>
         </View>
         {item.propertyTitle && (
           <Text style={styles.convProperty} numberOfLines={1}>{item.propertyTitle}</Text>
         )}
-        <Text style={styles.convLastMsg} numberOfLines={1}>{item.lastMessage}</Text>
+        <Text style={[styles.convLastMsg, item.unreadCount > 0 && styles.convLastMsgBold]} numberOfLines={1}>
+          {item.lastMessage}
+        </Text>
       </View>
       {item.unreadCount > 0 && (
         <View style={styles.unreadBadge}>
@@ -65,7 +79,7 @@ export default function AgencyMessages() {
           <View style={styles.empty}>
             <MessageSquare size={48} color={Colors.textLight} />
             <Text style={styles.emptyText}>Aucun message</Text>
-            <Text style={styles.emptySubtext}>Les messages de vos clients apparaîtront ici</Text>
+            <Text style={styles.emptySubtext}>Les messages de vos clients apparaitront ici</Text>
           </View>
         }
       />
@@ -90,6 +104,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
   },
+  convItemUnread: {
+    borderLeftWidth: 3,
+    borderLeftColor: Colors.accent,
+  },
   convAvatar: {
     width: 48,
     height: 48,
@@ -113,8 +131,11 @@ const styles = StyleSheet.create({
   },
   convName: {
     fontSize: 15,
-    fontWeight: '700' as const,
+    fontWeight: '600' as const,
     color: Colors.text,
+  },
+  convNameBold: {
+    fontWeight: '800' as const,
   },
   convTime: {
     fontSize: 11,
@@ -131,13 +152,18 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     marginTop: 3,
   },
+  convLastMsgBold: {
+    color: Colors.text,
+    fontWeight: '600' as const,
+  },
   unreadBadge: {
-    width: 22,
+    minWidth: 22,
     height: 22,
     borderRadius: 11,
     backgroundColor: Colors.accent,
     alignItems: 'center',
     justifyContent: 'center',
+    paddingHorizontal: 6,
   },
   unreadText: {
     fontSize: 11,

@@ -1,7 +1,10 @@
 import React, { useState, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, TextInput, TouchableOpacity, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TextInput, TouchableOpacity, Alert, Platform } from 'react-native';
 import { useRouter, Stack } from 'expo-router';
-import { ChevronLeft, Plus, Image as ImageIcon } from 'lucide-react-native';
+import { ChevronLeft, Plus, Image as ImageIcon, X } from 'lucide-react-native';
+import * as ImagePicker from 'expo-image-picker';
+import * as Haptics from 'expo-haptics';
+import { Image } from 'expo-image';
 import Colors from '@/constants/colors';
 import { useAuth } from '@/context/AuthContext';
 import { useData } from '@/context/DataContext';
@@ -20,9 +23,13 @@ const listingTypes: { key: ListingType; label: string }[] = [
   { key: 'rent', label: 'Location' },
 ];
 
-const defaultImages = [
-  'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=800&h=600&fit=crop',
-];
+const defaultImages: Record<PropertyType, string> = {
+  apartment: 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=800&h=600&fit=crop',
+  house: 'https://images.unsplash.com/photo-1568605114967-8130f3a36994?w=800&h=600&fit=crop',
+  villa: 'https://images.unsplash.com/photo-1613490493576-7fde63acd811?w=800&h=600&fit=crop',
+  land: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=800&h=600&fit=crop',
+  commercial: 'https://images.unsplash.com/photo-1497366216548-37526070297c?w=800&h=600&fit=crop',
+};
 
 export default function AddPropertyScreen() {
   const { user } = useAuth();
@@ -40,12 +47,43 @@ export default function AddPropertyScreen() {
   const [rooms, setRooms] = useState('');
   const [bathrooms, setBathrooms] = useState('');
   const [features, setFeatures] = useState('');
+  const [images, setImages] = useState<string[]>([]);
+
+  const pickImage = useCallback(async () => {
+    try {
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('Permission requise', 'Veuillez autoriser l\'acces a la galerie pour ajouter des photos.');
+        return;
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsMultipleSelection: true,
+        quality: 0.7,
+        selectionLimit: 5,
+      });
+
+      if (!result.canceled && result.assets.length > 0) {
+        const newImages = result.assets.map(a => a.uri);
+        setImages(prev => [...prev, ...newImages].slice(0, 5));
+      }
+    } catch (e) {
+      console.log('Image picker error:', e);
+    }
+  }, []);
+
+  const removeImage = useCallback((index: number) => {
+    setImages(prev => prev.filter((_, i) => i !== index));
+  }, []);
 
   const handleSubmit = useCallback(() => {
     if (!title.trim() || !price.trim() || !address.trim() || !city.trim()) {
       Alert.alert('Erreur', 'Veuillez remplir tous les champs obligatoires (titre, prix, adresse, ville).');
       return;
     }
+
+    const finalImages = images.length > 0 ? images : [defaultImages[type]];
 
     const newProperty: Property = {
       id: `prop-${Date.now()}`,
@@ -60,7 +98,7 @@ export default function AddPropertyScreen() {
       area: parseInt(area, 10) || 0,
       rooms: parseInt(rooms, 10) || 0,
       bathrooms: parseInt(bathrooms, 10) || 0,
-      images: defaultImages,
+      images: finalImages,
       agencyId: user?.id ?? '',
       agencyName: user?.name ?? '',
       createdAt: new Date().toISOString().split('T')[0],
@@ -68,10 +106,11 @@ export default function AddPropertyScreen() {
     };
 
     addProperty(newProperty);
-    Alert.alert('Succès', 'Le bien a été ajouté avec succès !', [
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    Alert.alert('Succes', 'Le bien a ete ajoute avec succes !', [
       { text: 'OK', onPress: () => router.back() },
     ]);
-  }, [title, description, price, type, listingType, address, city, area, rooms, bathrooms, features, user, addProperty, router]);
+  }, [title, description, price, type, listingType, address, city, area, rooms, bathrooms, features, images, user, addProperty, router]);
 
   return (
     <View style={styles.container}>
@@ -79,7 +118,7 @@ export default function AddPropertyScreen() {
         options={{
           title: 'Ajouter un bien',
           headerStyle: { backgroundColor: Colors.white },
-          headerTitleStyle: { fontWeight: '700', color: Colors.text },
+          headerTitleStyle: { fontWeight: '700' as const, color: Colors.text },
           headerLeft: () => (
             <TouchableOpacity onPress={() => router.back()} style={styles.headerBackBtn}>
               <ChevronLeft size={24} color={Colors.primary} />
@@ -88,12 +127,28 @@ export default function AddPropertyScreen() {
         }}
       />
       <ScrollView contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
-        <TouchableOpacity style={styles.imagePicker}>
-          <ImageIcon size={32} color={Colors.textLight} />
-          <Text style={styles.imagePickerText}>Image par défaut utilisée</Text>
-        </TouchableOpacity>
+        <Text style={styles.sectionHeader}>Photos</Text>
+        <View style={styles.imageRow}>
+          {images.map((uri, index) => (
+            <View key={index} style={styles.imagePreview}>
+              <Image source={{ uri }} style={styles.previewImg} contentFit="cover" />
+              <TouchableOpacity style={styles.removeImgBtn} onPress={() => removeImage(index)}>
+                <X size={12} color={Colors.white} />
+              </TouchableOpacity>
+            </View>
+          ))}
+          {images.length < 5 && (
+            <TouchableOpacity style={styles.addImageBtn} onPress={pickImage}>
+              <ImageIcon size={24} color={Colors.textLight} />
+              <Text style={styles.addImageText}>Ajouter</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+        {images.length === 0 && (
+          <Text style={styles.imageHint}>Une image par defaut sera utilisee si aucune photo n'est ajoutee</Text>
+        )}
 
-        <Text style={styles.label}>Type d'annonce *</Text>
+        <Text style={styles.sectionHeader}>Type d'annonce</Text>
         <View style={styles.chipRow}>
           {listingTypes.map(lt => (
             <TouchableOpacity
@@ -106,7 +161,7 @@ export default function AddPropertyScreen() {
           ))}
         </View>
 
-        <Text style={styles.label}>Type de bien *</Text>
+        <Text style={styles.sectionHeader}>Type de bien</Text>
         <View style={styles.chipRow}>
           {propertyTypes.map(pt => (
             <TouchableOpacity
@@ -133,7 +188,7 @@ export default function AddPropertyScreen() {
           style={[styles.input, styles.textArea]}
           value={description}
           onChangeText={setDescription}
-          placeholder="Décrivez le bien..."
+          placeholder="Decrivez le bien..."
           placeholderTextColor={Colors.textLight}
           multiline
           numberOfLines={4}
@@ -174,7 +229,7 @@ export default function AddPropertyScreen() {
 
         <View style={styles.row}>
           <View style={styles.thirdField}>
-            <Text style={styles.label}>Surface (m²)</Text>
+            <Text style={styles.label}>Surface (m2)</Text>
             <TextInput
               style={styles.input}
               value={area}
@@ -185,7 +240,7 @@ export default function AddPropertyScreen() {
             />
           </View>
           <View style={styles.thirdField}>
-            <Text style={styles.label}>Pièces</Text>
+            <Text style={styles.label}>Pieces</Text>
             <TextInput
               style={styles.input}
               value={rooms}
@@ -208,7 +263,7 @@ export default function AddPropertyScreen() {
           </View>
         </View>
 
-        <Text style={styles.label}>Caractéristiques (séparées par des virgules)</Text>
+        <Text style={styles.label}>Caracteristiques (separees par des virgules)</Text>
         <TextInput
           style={styles.input}
           value={features}
@@ -239,21 +294,61 @@ const styles = StyleSheet.create({
   form: {
     padding: 16,
   },
-  imagePicker: {
-    height: 140,
-    backgroundColor: Colors.card,
-    borderRadius: 14,
+  sectionHeader: {
+    fontSize: 15,
+    fontWeight: '700' as const,
+    color: Colors.text,
+    marginBottom: 10,
+    marginTop: 16,
+  },
+  imageRow: {
+    flexDirection: 'row',
+    gap: 10,
+    flexWrap: 'wrap',
+  },
+  imagePreview: {
+    width: 80,
+    height: 80,
+    borderRadius: 12,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  previewImg: {
+    width: 80,
+    height: 80,
+  },
+  removeImgBtn: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  addImageBtn: {
+    width: 80,
+    height: 80,
+    borderRadius: 12,
     borderWidth: 2,
     borderColor: Colors.border,
     borderStyle: 'dashed',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    marginBottom: 20,
+    gap: 4,
   },
-  imagePickerText: {
-    fontSize: 13,
+  addImageText: {
+    fontSize: 10,
     color: Colors.textLight,
+    fontWeight: '500' as const,
+  },
+  imageHint: {
+    fontSize: 11,
+    color: Colors.textLight,
+    marginTop: 6,
+    fontStyle: 'italic',
   },
   label: {
     fontSize: 13,

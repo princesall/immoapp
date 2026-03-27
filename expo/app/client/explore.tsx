@@ -68,7 +68,7 @@ export default function ExploreScreen() {
   });
 
   const handlePropertyPress = useCallback((property: Property) => {
-    router.push(`/property/${property.id}`);
+    router.push(`/property/${property.id}` as any);
   }, [router]);
 
   const handleFavorite = useCallback((propertyId: string) => {
