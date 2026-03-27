@@ -60,5 +60,14 @@ export const [AuthProvider, useAuth] = createContextHook(() => {
     await AsyncStorage.removeItem(STORAGE_KEY);
   }, []);
 
-  return { user, isLoading, login, logout };
+  const updateUser = useCallback(async (updates: Partial<User>) => {
+    setUser(prev => {
+      if (!prev) return prev;
+      const updated = { ...prev, ...updates };
+      AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(updated)).catch(console.log);
+      return updated;
+    });
+  }, []);
+
+  return { user, isLoading, login, logout, updateUser };
 });
