@@ -1,0 +1,161 @@
+import React, { useMemo } from 'react';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity } from 'react-native';
+import { useRouter } from 'expo-router';
+import { MessageSquare } from 'lucide-react-native';
+import Colors from '@/constants/colors';
+import { useAuth } from '@/context/AuthContext';
+import { useData } from '@/context/DataContext';
+import { Conversation } from '@/types';
+
+export default function AgencyMessages() {
+  const { user } = useAuth();
+  const { conversations } = useData();
+  const router = useRouter();
+
+  const myConversations = useMemo(() =>
+    conversations.filter(c => c.participantIds.includes(user?.id ?? '')),
+    [conversations, user?.id]
+  );
+
+  const getOtherName = (conv: Conversation) => {
+    const idx = conv.participantIds.indexOf(user?.id ?? '');
+    return conv.participantNames[idx === 0 ? 1 : 0];
+  };
+
+  const formatTime = (timestamp: string) => {
+    const date = new Date(timestamp);
+    return `${date.getDate()}/${date.getMonth() + 1} ${date.getHours()}:${String(date.getMinutes()).padStart(2, '0')}`;
+  };
+
+  const renderConversation = ({ item }: { item: Conversation }) => (
+    <TouchableOpacity
+      style={styles.convItem}
+      onPress={() => router.push(`/chat/${item.id}`)}
+      activeOpacity={0.8}
+    >
+      <View style={styles.convAvatar}>
+        <Text style={styles.convAvatarText}>{getOtherName(item).charAt(0)}</Text>
+      </View>
+      <View style={styles.convInfo}>
+        <View style={styles.convTopRow}>
+          <Text style={styles.convName}>{getOtherName(item)}</Text>
+          <Text style={styles.convTime}>{formatTime(item.lastMessageTime)}</Text>
+        </View>
+        {item.propertyTitle && (
+          <Text style={styles.convProperty} numberOfLines={1}>{item.propertyTitle}</Text>
+        )}
+        <Text style={styles.convLastMsg} numberOfLines={1}>{item.lastMessage}</Text>
+      </View>
+      {item.unreadCount > 0 && (
+        <View style={styles.unreadBadge}>
+          <Text style={styles.unreadText}>{item.unreadCount}</Text>
+        </View>
+      )}
+    </TouchableOpacity>
+  );
+
+  return (
+    <View style={styles.container}>
+      <FlatList
+        data={myConversations}
+        keyExtractor={item => item.id}
+        renderItem={renderConversation}
+        contentContainerStyle={styles.list}
+        ListEmptyComponent={
+          <View style={styles.empty}>
+            <MessageSquare size={48} color={Colors.textLight} />
+            <Text style={styles.emptyText}>Aucun message</Text>
+            <Text style={styles.emptySubtext}>Les messages de vos clients apparaîtront ici</Text>
+          </View>
+        }
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
+  list: {
+    padding: 16,
+  },
+  convItem: {
+    backgroundColor: Colors.card,
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  convAvatar: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: Colors.accent + '20',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  convAvatarText: {
+    fontSize: 18,
+    fontWeight: '700' as const,
+    color: Colors.accent,
+  },
+  convInfo: {
+    flex: 1,
+  },
+  convTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  convName: {
+    fontSize: 15,
+    fontWeight: '700' as const,
+    color: Colors.text,
+  },
+  convTime: {
+    fontSize: 11,
+    color: Colors.textLight,
+  },
+  convProperty: {
+    fontSize: 11,
+    color: Colors.accent,
+    fontWeight: '500' as const,
+    marginTop: 2,
+  },
+  convLastMsg: {
+    fontSize: 13,
+    color: Colors.textSecondary,
+    marginTop: 3,
+  },
+  unreadBadge: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: Colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  unreadText: {
+    fontSize: 11,
+    fontWeight: '700' as const,
+    color: Colors.white,
+  },
+  empty: {
+    alignItems: 'center',
+    paddingTop: 80,
+    gap: 10,
+  },
+  emptyText: {
+    fontSize: 17,
+    fontWeight: '600' as const,
+    color: Colors.text,
+  },
+  emptySubtext: {
+    fontSize: 13,
+    color: Colors.textSecondary,
+  },
+});
